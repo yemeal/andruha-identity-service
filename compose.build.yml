@@ -1,0 +1,13 @@
+services:
+  identity-service:
+    build:
+      context: .
+      target: runtime
+      x-bake:
+        no-cache-filter: [base]
+      additional_contexts:
+        python-base: docker-image://${IDENTITY_PYTHON_IMAGE:-docker.io/library/python:3.14-slim-bookworm}
+        uv-tool: docker-image://${IDENTITY_UV_IMAGE:-ghcr.io/astral-sh/uv:0.12.17}
+      args:
+        APP_UID: "${IDENTITY_APP_UID:-10001}"
+        APP_GID: "${IDENTITY_APP_GID:-10001}"

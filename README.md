@@ -49,6 +49,17 @@ uv run uvicorn --factory app.entrypoints.http.main:create_app --host 127.0.0.1 -
 
 Проверьте `http://127.0.0.1:8001/health/ready` из другого терминала. Готовность HTTP зависит от PostgreSQL. Статус Valkey указан в ответе.
 
+### Контейнер отдельно
+
+Возьмите `.env.example` за основу для `.env`. Укажите адреса PostgreSQL и Valkey в сети `andruha-local` и пути к ключам внутри `/run/keys`. Переменная `ANDRUHA_KEYS_DIR` должна содержать абсолютный путь к локальному каталогу ключей. Выполните из каталога сервиса.
+
+```powershell
+docker buildx bake -f compose.build.yml --load --set identity-service.tags=andruha/identity-service:local identity-service
+docker run --rm --network andruha-local --env-file .env -e RUN_MIGRATIONS=true --mount "type=bind,source=${env:ANDRUHA_KEYS_DIR},target=/run/keys,readonly" -p 127.0.0.1:8001:8001 andruha/identity-service:local
+```
+
+`RUN_MIGRATIONS=true` применяет миграции перед запуском HTTP. Используйте порт, заданный через `PORT`.
+
 ## Проверки
 
 ```powershell
