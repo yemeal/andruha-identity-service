@@ -1,43 +1,35 @@
-# Identity integration tests
+# Интеграционные тесты Identity
 
-These tests exercise real application paths rather than mocked repositories:
+Тесты проходят через HTTP API и application до PostgreSQL и Valkey. Они также проверяют Argon2, подпись RS256 и шифрование результата идемпотентной операции.
 
 ```text
 HTTP -> FastAPI -> application -> PostgreSQL/Valkey -> Argon2/RS256/AES-GCM
 ```
 
-PostgreSQL and Valkey are always real. When
-`IDENTITY_TEST_DATABASE_URL` and `IDENTITY_TEST_VALKEY_URL` are set, the suite
-uses those Docker/CI services. Otherwise session-scoped Testcontainers start
-disposable PostgreSQL 18 and Valkey 8.1 containers. Database rows and Valkey
-keys are cleared between stateful scenarios.
+Если заданы обе переменные `IDENTITY_TEST_DATABASE_URL` и `IDENTITY_TEST_VALKEY_URL`, тесты подключаются к указанным ресурсам. Иначе Testcontainers запускает PostgreSQL 18 и Valkey 8.1 на одну тестовую сессию. Используйте выделенные ресурсы, поскольку тесты очищают таблицы и ключи между сценариями.
 
-## Coverage map
+## Сценарии
 
-| Area | Executable coverage |
+| Область | Проверки |
 |---|---|
-| Register | persistence, normalization, Argon2 hash, duplicate conflict, concurrent unique race |
-| Login | real Argon2 verification, identical public failures, disabled account, session/token creation, multiple devices, JWT claims |
-| Access token | valid round trip, expiry boundary, future `iat`/`nbf`, malformed token, wrong scheme/type/key/signature, cross-user isolation |
-| Refresh | rotation chain, expired/revoked/unknown token, family replay revocation, exact idempotent retry, key conflict, same/different-key races |
-| Logout | idempotent repeat, refresh rejection, per-device isolation, logout/refresh and logout/logout races |
-| Valkey | Lua acquire/replay/conflict, owner CAS, renew/abandon, processing/result TTL, crash recovery, corruption, 100-client lock race |
-| PostgreSQL | baseline schema, required/unique/FK/check constraints, atomic rollback, durable fence race, conflict, retention cleanup |
-| Security | no password/hash in API, no plaintext token pair or raw idempotency key in PostgreSQL/Valkey, fresh AES-GCM nonces |
-| Failures | PostgreSQL-down safe 5xx/readiness, Valkey-down durable fallback, corrupted and stale replay fail closed |
+| Регистрация | Нормализация, сохранение хеша Argon2, вызов User Profile, конфликты и конкурентная регистрация. |
+| Вход | Проверка пароля, блокировка учётной записи, выдача токенов, независимые сессии устройств. |
+| Access-токены | Срок действия, `iat` и `nbf`, схема, тип, ключ, подпись и изоляция пользователей. |
+| Обновление токенов | Ротация, отзыв семейства при replay, точный идемпотентный повтор, конфликты и конкурентные обновления. |
+| Выход | Повторный выход, запрет обновления отозванной сессии, гонки обновления и выхода. |
+| Valkey | Lua-операции с арендой, сроки хранения, восстановление после сбоя и конкурентный захват. |
+| PostgreSQL | Ограничения схемы, откат транзакции, конкурентная запись результатов и очистка по сроку хранения. |
+| Outbox | Запись и восстановление аренды в PostgreSQL, повтор отправки и карантин. Тесты relay используют тестовый publisher. |
+| Защита данных и сбои | Отсутствие учётных секретов в HTTP-ответах, зашифрованные результаты replay, деградация Valkey, отказы PostgreSQL и повреждённые записи replay. |
 
-Kafka/outbox registration publishing, `logout-all`, session listing/revocation,
-and Cassandra session persistence are not production capabilities in this
-migration. The scope-boundary tests assert that they are not accidentally
-introduced. Positive tests for those flows belong in the feature branch that
-adds their contracts, schema, adapters, and runtime behavior; this suite does
-not hide them behind `skip` or `xfail`.
+Сценарии регистрации поднимают тестовый HTTP-сервис User Profile. Состав интеграций определяют [fixtures](conftest.py) и тесты в этом каталоге.
 
-## Run
+## Запуск
 
 ```powershell
-poetry run pytest tests/integration
-poetry run pytest tests/integration -m race
+uv sync --frozen
+uv run pytest tests/integration -q
+uv run pytest tests/integration -m race
 ```
 
-Docker must be available when external test URLs are not supplied.
+Команды выполняются из корня сервиса. Для запуска через Testcontainers нужен Docker.
